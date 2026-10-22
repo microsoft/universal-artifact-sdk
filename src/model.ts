@@ -2,14 +2,15 @@
  * Object model for the Universal Artifact SDK (artifact-sdk/v1).
  *
  * These types are the in-memory shape a producer builds; `writeSubmission` serializes
- * them into the on-disk `evaluable-artifact/v2` format. Field names track
+ * them into the on-disk `evaluable-artifact/v3` format. Field names track
  * SPEC.md §2–§3 (provisional until schema generation, §11 Q1).
  *
  * The model is vendor-neutral: nothing producer-specific lives here (spec §9).
  */
 
 export const SDK_VERSION = "artifact-sdk/v1";
-export const FORMAT_VERSION = "evaluable-artifact/v2";
+export const FORMAT_VERSION = "evaluable-artifact/v3";
+export const LEGACY_FORMAT_VERSION = "evaluable-artifact/v2";
 
 /** How a claim is validated from evidence (spec §3.1). */
 export type ValidationMode = "re-execute" | "re-analyze" | "inspect" | "attest";
@@ -233,6 +234,73 @@ export interface Result {
 }
 
 /**
+ * Genre of a typed exhibit (spec §2.3.1). Open/extensible: an unrecognized type is carried
+ * verbatim, not rejected.
+ */
+export type ExhibitType =
+  | "figure"
+  | "table"
+  | "proof"
+  | "derivation"
+  | "listing"
+  | (string & {});
+
+export const EXHIBIT_TYPES: readonly ExhibitType[] = [
+  "figure",
+  "table",
+  "proof",
+  "derivation",
+  "listing",
+];
+
+/**
+ * A typed, captioned evidence artifact that substantiates one or more claims (spec §2.3.1).
+ *
+ * An Exhibit is the *human-consumable rendering* that stands behind a claim — a figure, table,
+ * proof, derivation, or code listing — as distinct from a {@link Result} (a computed
+ * outcome/measurement). They are siblings, cross-linkable via `from_result`, not subclasses:
+ * an exhibit carries presentation concerns (a self-contained `caption`, an optional `alt_text`)
+ * that a result does not. All exhibit types share the spine — `caption`, `validates`,
+ * `produced_by`, `validation_mode` — and add additive, type-specific fields.
+ *
+ * The whole collection is optional and evidence-conditioned: a submission that declares no
+ * exhibits is not malformed, and consumers keep their heuristic exhibit→claim inference as a
+ * fallback (spec §2.3.1).
+ */
+export interface Exhibit {
+  id: string;
+  type: ExhibitType;
+  /** Self-contained caption. A reader should understand the exhibit from this alone. REQUIRED. */
+  caption: string;
+  /** Claim id(s) this exhibit substantiates; many-to-many, mirrors {@link Result.validates}. */
+  validates: string[];
+  /**
+   * Primary/rendered form of the exhibit (safe relative path). Optional: a `proof`/`derivation`
+   * may instead carry a formal `statement` with no rendered file (spec §2.3.1). At least one of
+   * `path` or `statement` is required.
+   */
+  path?: string;
+  /** Experiment slug that produced the exhibit (optional provenance). */
+  produced_by?: string;
+  /** How a reviewer confirms the exhibit. Absent ⇒ inferred from `type` (spec §2.3.1). */
+  validation_mode?: ValidationMode;
+  /** Vector/source companion for a rendered figure (e.g. the PDF behind a PNG). */
+  source?: string;
+  /** Accessibility description for a figure/table. */
+  alt_text?: string;
+  /** Display order within a claim. */
+  order?: number;
+  /** Cross-link to the {@link Result} this exhibit renders. */
+  from_result?: string;
+  /** Formal statement, for a `proof`/`derivation`. */
+  statement?: string;
+  /** Exhibit id(s) this one depends on (e.g. a proof → its lemmas). Must be acyclic. */
+  depends_on?: string[];
+  /** Source language, for a `listing`. */
+  language?: string;
+}
+
+/**
  * Author-declared epistemic standing of a claim (spec §2.4.1).
  *
  * - `finding` — the author asserts this is demonstrated by the artifact's
@@ -265,6 +333,70 @@ export interface Claim {
   tested_by?: string[];
   paper_ref?: { section?: string; figure?: string; page?: number | string };
   validators: Validator[];
+}
+
+/** Source-bound paper locator; producer-specific locator keys remain open. */
+export interface ContributionLocator {
+  page?: number | string;
+  section?: string;
+  quote?: string;
+  char_start?: number;
+  char_end?: number;
+  [key: string]: unknown;
+}
+
+export interface ContributionSignificance {
+  problem?: string;
+  beneficiaries?: string;
+  scope?: string;
+  importance?: string;
+  limitations?: string;
+  impact?: "anticipated" | "observed";
+  evidence?: string[];
+  [key: string]: unknown;
+}
+
+export interface ContributionComparison {
+  reference: string;
+  distinction: string;
+  locator?: ContributionLocator;
+  evidence?: string[];
+  [key: string]: unknown;
+}
+
+export interface ContributionCoverage {
+  sources?: string[];
+  uninspected?: string[];
+  cutoff?: string;
+  limitations?: string;
+  [key: string]: unknown;
+}
+
+export interface ContributionOriginality {
+  comparisons?: ContributionComparison[];
+  coverage?: ContributionCoverage;
+  [key: string]: unknown;
+}
+
+export interface ContributionProvenance {
+  kind: "author-declaration" | "paper-extraction" | "reviewer-inference";
+  source?: string;
+  method?: string;
+  locator?: ContributionLocator;
+  [key: string]: unknown;
+}
+
+/** Candidate advance, never an SDK assessment of significance or originality. */
+export interface Contribution {
+  id: string;
+  statement: string;
+  supporting_claims?: string[];
+  type?: string;
+  paper_ref?: ContributionLocator;
+  significance?: ContributionSignificance;
+  originality?: ContributionOriginality;
+  provenance?: ContributionProvenance;
+  [key: string]: unknown;
 }
 
 /** Whole-submission evaluation dimension (spec §2.1.1). Mostly evaluator-written. */
@@ -323,6 +455,8 @@ export interface JournalTarget {
     | "experiment"
     | "result"
     | "claim"
+    | "contribution"
+    | "exhibit"
     | "dataset"
     | "trace"
     | "assessment"
@@ -388,6 +522,10 @@ export interface Artifact {
   traces: Trace[];
   results: Result[];
   claims: Claim[];
+  /** Optional for compatibility with existing artifact literals. */
+  contributions?: Contribution[];
+  /** Typed, captioned evidence artifacts linked to claims (spec §2.3.1). Serialized to `exhibits.yml`. */
+  exhibits: Exhibit[];
   assessments: Assessment[];
   paper?: Paper;
   /** Optional producer Q&A witness (spec §2.9); serialized to `manifest.research_agent`. */
@@ -411,6 +549,21 @@ export function defaultValidationMode(kind: ResultKind): ValidationMode {
       return "re-execute";
     case "external_reference":
       return "attest";
+    default:
+      return "inspect";
+  }
+}
+
+/**
+ * Default `validation_mode` inferred from an Exhibit's `type` (spec §2.3.1). An exhibit is a
+ * human-consumable rendering, so it defaults to `inspect` (a reviewer reads it and judges support);
+ * a machine-checkable `proof` defaults to `re-execute` (run the checker). This differs from
+ * {@link defaultValidationMode} for Results, where a `figure` renders a re-analyzable measurement.
+ */
+export function defaultExhibitValidationMode(type: ExhibitType): ValidationMode {
+  switch (type) {
+    case "proof":
+      return "re-execute";
     default:
       return "inspect";
   }

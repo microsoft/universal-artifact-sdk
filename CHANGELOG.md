@@ -1,13 +1,133 @@
 # Changelog
 
-All notable changes to `@microsoft/universal-artifact-sdk` (the TypeScript binding of
-`artifact-sdk/v1`, emitting the `evaluable-artifact/v2` format).
+All notable changes to the npm and Python bindings of `artifact-sdk/v1`.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/); versions are
-pre-1.0, so minor bumps carry additive, backward-compatible features. The emitted
-**format id (`evaluable-artifact/v2`) is unchanged** across these releases — every
-addition is optional and absence-tolerant, so a submission that uses none of the new
-elements is behaviorally identical to `0.1.0` output.
+pre-1.0. Releases through 0.8 emitted `evaluable-artifact/v2`; 0.9 changes the write
+boundary to v3 while retaining v2 reads. Package versions stay in lockstep.
+
+## [0.9.0-rc.1] — development fork, 2026-10-14
+
+### Added
+- Both bindings declare/edit/get/list/remove optional contributions, with journal target
+  `contribution`, full significance/originality/provenance metadata, open paper locators,
+  many-to-many supporting claims, and preservation of unknown nested extension fields.
+- Canonical `schema/evaluable-artifact-v3.schema.json`, used directly for contribution
+  shape validation in both runtimes. Draft support is a warning; duplicate IDs, malformed
+  fields and dangling known claim/result/bibliography identities are errors. No semantic
+  significance/originality/qualification verdicts are produced.
+- `contributions.yml` via `paths.contributions`, inventory `has_contributions` /
+  `contribution_count`, checksums and hash-guarded generated state. Conservative
+  open snapshots permit intentional editing; external edits cannot be silently
+  overwritten/deleted or resurrected after index removal.
+- Shared declaration/edit/removal/migration fixtures and expanded binding tests for
+  path safety, no-clobber, citations, schema alignment and extension preservation.
+
+### Changed
+- `FORMAT_VERSION` is `evaluable-artifact/v3`. All writes emit v3; v2 can be opened
+  and explicitly migrated by writing, without mutating the caller's version field.
+  Unsupported future versions are rejected. The v2 schema is unchanged.
+- TypeScript freeze lifted for this coordinated development. Unrelated #32 behavior
+  remains deferred.
+- npm version `0.9.0-rc.1`; the matching Python project version uses the same spelling
+  (normalized to `0.9.0rc1` in Python distribution metadata). `jsonschema` is now a Python
+  runtime dependency for contribution schema validation.
+
+### Security
+- Both bindings check and read `paper.references_export` through a single open file
+  descriptor, so the file cannot be swapped between the check and the read.
+
+### Compatibility warning
+- Already deployed v2 SDK runtimes did not gate every read/write by version; the new
+  stamp cannot retroactively fix them. Upgrade contribution-unaware writers or enforce
+  a host-side version gate before processing v3. This fork has not published upstream.
+
+## [0.8.0]
+
+### Added
+- First-class native Python 3.10+ distribution, `universal-artifact-sdk`, imported as
+  `universal_artifact_sdk`. It provides authored dataclasses and the complete
+  snake_case authoring, validation, inventory, serialization, reopening, lifecycle,
+  and journaling API, exported through an explicit, maintained `__all__`.
+- Root Hatchling packaging with the canonical schema packaged as data, deterministic
+  YAML 1.2 emission via `ruamel.yaml`, `py.typed`, and separate `dist-python/` build
+  output that never touches the npm `dist/` directory.
+- A language-neutral conformance corpus in `parity/cases`, described by
+  `parity/case.schema.json`, covering the complete worked example, every model
+  collection and validator kind, partial artifacts and warning behavior, all experiment
+  dispositions and rationale policies, authored/generated classification, safe-path
+  rejection and reserved-path collisions, optional-index omission, schema and
+  referential failures, nested extension keys and top-level drop behavior, ambiguous
+  YAML scalars, fixed-clock journal snapshots, staging replacement and missing-blob
+  warnings, frozen reflection and stale-index reclassification, builder defaults,
+  upserts and removals, `gated_by` on every validator kind including `attest`, a
+  non-active disposition whose rationale is omitted, `dataset.study.extra` alongside an
+  unknown sibling key on the same block, and null values inside opaque
+  producer-authored maps. Two runners execute the same cases, assert the reviewed
+  expectations, and then reopen each other's output: Python opens the TypeScript
+  submission and TypeScript opens the Python submission, comparing the full normalized
+  models, reports, ledgers and documents.
+- CI, Dependabot, CodeQL, and release automation for both bindings. The Python matrix
+  covers the minimum supported 3.10 and the newest stable 3.14, and enforces strict
+  typing, lint, tests, package build, `twine check --strict`, and a clean-environment
+  wheel install. PyPI publishing uses GitHub Actions trusted publishing; it requires an
+  administrator to configure the PyPI project/trusted publisher before the first
+  release.
+
+### Changed
+- The lockstep distribution version is now `0.8.0`. The emitted format version remains
+  `evaluable-artifact/v2`; frozen files under `src/` were not changed.
+
+## [0.7.0]
+
+Adds **typed exhibits** — a first-class, optional way to connect a claim to the
+non-numeric artifact that substantiates it (a figure, table, proof, derivation, or
+code listing). **Additive and backward-compatible**: the emitted format id
+(`evaluable-artifact/v2`) is unchanged, `exhibits.yml` is written only when at least
+one exhibit exists, and a submission that never calls `addExhibit` produces
+byte-for-byte identical output to `0.6.0`.
+
+### Added
+- **`Exhibit` element and `exhibits` collection** (`SPEC.md` §2.3.1). An exhibit
+  carries `id`, `type` (`figure` | `table` | `proof` | `derivation` | `listing`),
+  `caption`, and `validates` (the claim ids it supports), plus optional `path`
+  (a `proof`/`derivation` may substitute a formal `statement` for a rendered file),
+  `produced_by`, `from_result`, `statement`, `depends_on`, `validation_mode`,
+  `source`, `alt_text`, `language`, and `order`.
+- **Builder API**: `addExhibit`, `getExhibit`, `listExhibits`, `removeExhibit`
+  (mirroring the Result API; add-or-replace with journal entries).
+- **`defaultExhibitValidationMode(type)`**: exhibits default to `inspect` (a human
+  reads the rendering), except `proof` → `re-execute` (run the checker) — distinct
+  from Result defaults, which is the gap typed exhibits close.
+- **Validation**: id/type/caption required; `path` required unless a `proof`/`derivation`
+  substitutes a `statement`; safe relative `path`/`source`, `validation_mode` enum, and
+  referential integrity for `produced_by` (→ experiment), `from_result` (→ result),
+  `validates` (→ claim), and `depends_on` (→ exhibit, with self-dependency and cycle
+  detection).
+- **Evidence inventory**: `has_exhibits` / `exhibit_count`.
+- **Schema**: `exhibits` top-level property and `exhibit` definition in
+  `schema/evaluable-artifact-v2.schema.json`.
+
+## [0.6.0]
+
+Release-infrastructure, documentation, and toolchain hardening for the public
+open-source release. **No runtime or public-API changes** and **no change to the
+emitted `evaluable-artifact/v2` format** — output is byte-for-byte identical to
+`0.5.0`. This release exists to publish the first npm build from the public repo
+through the release-gated pipeline.
+
+### Added
+- **Release-gated npm publish pipeline** (`.github/workflows/publish.yml`): builds,
+  type-checks, tests, verifies the git tag matches `package.json`, and publishes
+  `@microsoft/universal-artifact-sdk` with npm provenance on GitHub Release.
+- **CodeQL scanning**, **Dependabot** (npm + GitHub Actions), and **`CODEOWNERS`**.
+- **`MOTIVATION.md`** explaining why the SDK exists, linked from the README; authors
+  named in the `SPEC.md` byline.
+
+### Changed (toolchain / metadata — no runtime or API impact)
+- Package metadata polished for npm publish.
+- Dev/CI dependencies bumped: `typescript` 6.0.3 → 7.0.2, `@types/node`,
+  `actions/checkout`, `actions/setup-node`, `github/codeql-action`.
 
 ## [0.5.0]
 

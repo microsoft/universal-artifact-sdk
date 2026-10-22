@@ -25,15 +25,37 @@ comments.
 ## Development
 
 ```bash
-npm ci          # install dependencies
+npm ci                         # install Node dependencies
 npm run typecheck
-npm run build   # tsc -> dist/
-npm test        # vitest (114 tests)
+npm run build                  # tsc -> dist/
+npm test                       # deterministic TypeScript tests
+
+python -m pip install -e ".[dev]"
+python -m pytest python/tests  # deterministic Python tests
+python -m mypy                 # strict; configured in pyproject.toml
+python -m ruff check python parity
+
+npm run test:parity            # shared corpus + bidirectional cross-open
 ```
 
-Please ensure `npm run typecheck`, `npm run build`, and `npm test` all pass before
-opening a pull request. New behavior should be covered by tests. See
+Please ensure the TypeScript and Python checks above pass before opening a pull request.
+Build Python distributions with `python -m build --outdir dist-python`; never put
+Python build products in `dist/`, which belongs to npm.
+
+New behavior should be covered by tests in both bindings. Cross-binding behavior also
+needs a reviewed case in [`parity/cases`](parity/cases): each case is language-neutral
+data, its `expected` block is human-reviewed contract data, and no runner may derive an
+expectation from a binding's current output. See
+[`parity/expected/README.md`](parity/expected/README.md) for the review protocol,
+[`PYTHON_BINDING.md`](PYTHON_BINDING.md) for the binding design, and
 [`SPEC.md`](SPEC.md) for the format contract that the SDK implements.
+
+The TypeScript freeze is lifted for coordinated contributions/v3 development in this
+fork. New declaration fields must be implemented and tested in **both** bindings and the
+canonical `schema/evaluable-artifact-v3.schema.json`. Keep the v2 schema unchanged.
+Retain legacy compatibility behavior unrelated to contributions; broader contract
+inconsistencies are tracked in
+[issue #32](https://github.com/microsoft/universal-artifact-sdk/issues/32).
 
 ## Trademarks
 
