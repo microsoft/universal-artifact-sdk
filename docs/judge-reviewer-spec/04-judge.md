@@ -540,9 +540,18 @@ recorded as `invalid` and never counts as a verdict; both quotes of every kept l
 located in the paper text with the *squash* procedure (§2.8), or the lead is dropped. Output:
 `self-consistency.json` in the run directory, marked generated and labeled advisory, listing
 each kept lead with both quotes, the topic, the confirm reason, and the model used at each
-stage, plus counts per stage. The reviewer MAY pass kept leads to its specialists as hints; a
-specialist MUST confirm a lead against the paper before reporting it, and its finding cites the
-paper, never the overlay.
+stage, plus counts per stage, the confirm mode (`batched` with a confirm model, `per-lead`
+without), and `paper.sha256`, the SHA-256 of the PDF the check read. Each kept lead's judge finding
+also records its confirm mode and model.
+
+The reviewer MAY pass kept leads to its specialists as hints. It obtains them either by reusing
+an explicitly named `self-consistency.json` or by running the check itself; it MUST NOT search for
+one. A reused file MUST be captured with the other inputs and validated, and is accepted only
+when its `paper.sha256` equals the hash of the reviewed PDF. By default a specialist MUST confirm
+a lead against the paper before reporting it, and its finding cites the paper, never the overlay.
+An implementation MAY offer an explicit option to report leads that a confirm model confirmed
+(`batched`) without the specialist's confirmation. Such findings quote both passages, are marked
+as built from a lead, and pass the same grounding checks as other findings.
 
 *Why three stages:* on a reference benchmark of 10 recent papers with 20 planted errors, stages
 1–2 with a 26B open-weight model found 12 of the 20, but also raised 53 leads on the unmodified
