@@ -187,7 +187,7 @@ it computes the evidence inventory). If it differs from the derived kind, the re
 
 Example. The Benford example artifact ([`examples/benford-e2e/artifact/`](../../examples/benford-e2e/artifact/))
 ships no code. Each experiment declares `implementation: {kind: spec, spec: specs/<module>.md}`, so
-its kind is `spec-artifact`. An AEBench case built from it asks the agent to implement the specs,
+its kind is `spec-artifact`. A Cupola task built from it asks the agent to implement the specs,
 run the commands, and leave the outputs for the oracle
 ([AEBench writer](../aebench-writer-spec/README.md)).
 
@@ -221,7 +221,7 @@ Whoever runs the experiments fetches them into their own workspace, never into t
 
 ### 7.3 Evaluation record and stage
 
-Every evaluation (a judge run, a review, an AEBench run, a human assessment) writes an
+Every evaluation (a judge run, a review, a Cupola run, a human assessment) writes an
 `evaluation-record.yml` **in its own output directory**:
 
 ```yaml
@@ -232,15 +232,15 @@ artifact:
   location: examples/benford-e2e/artifact   # where it was read; informational only
   kind: spec-artifact                       # §6, derived
 evaluator:
-  type: aebench                             # judge | reviewer | aebench | human | <other>
-  name: AEBench
-  version: 0e93841
-  config: {case: uas_benford_population, agent: example-agent, model: example-model}
+  type: cupola                              # judge | reviewer | cupola | human | <other>
+  name: Cupola
+  version: 1cd8f83e
+  config: {task: uas_benford_population, agent: example-agent, model: example-model}
 started_at: "2026-11-20T21:00:00Z"
 finished_at: "2026-11-20T21:40:00Z"
 status: completed                           # completed | failed | aborted
 outcome: {score: 4, expected_score: 4}      # evaluator-defined summary
-outputs: [oracle/report.json]               # paths relative to this record
+outputs: [oracle_result.json]               # paths relative to this record
 reader_warnings: 2                          # count of §4 warnings
 ```
 
@@ -248,7 +248,7 @@ An artifact's **stage** is derived, never written into the artifact:
 
 - `pre-evaluation` — no known evaluation record carries its content digest;
 - `evaluated` — at least one does; the stage lists their `evaluator.type` values, e.g.
-  `evaluated: [judge, reviewer, aebench]`.
+  `evaluated: [judge, reviewer, cupola]`.
 
 "Known" records are those a tool is pointed at (a runs directory, a results registry). Because the
 digest depends only on content, an edited artifact is a new artifact at `pre-evaluation`, and

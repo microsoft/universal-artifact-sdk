@@ -52,10 +52,10 @@ score or verdict.
   tool opens an artifact read-only, tolerates common authoring mistakes, and classifies it
   (`full-artifact`, `spec-artifact`, `paper+evidence`, `paper-only`).
 - **AEBench writer spec:** [`docs/aebench-writer-spec/`](docs/aebench-writer-spec/README.md),
-  which turns an artifact into an [AEBench](https://github.com/AEBench/AEBench) case whose oracle
-  re-runs the experiments and compares the regenerated numbers.
+  which turns an artifact into a [Cupola](https://github.com/cupola-org/cupola) task (Cupola
+  succeeds AEBench) whose oracle re-runs the experiments and compares the regenerated numbers.
 - **End-to-end example:** [`examples/benford-e2e/`](examples/benford-e2e/README.md), a code-free
-  Benford's Law artifact and its AEBench case; an implementation built from its specs alone
+  Benford's Law artifact and its Cupola task; an implementation built from its specs alone
   scores 4/4 ([walkthrough](examples/benford-e2e/GUIDE.md)).
 - **Example output:** [two AI-generated reviews of public papers](docs/examples/reviews/README.md)
 - **Browse the examples:** [explorer views of both reviews](https://microsoft.github.io/universal-artifact-sdk/)
