@@ -37,9 +37,14 @@ def shape_issues(value: Any) -> list[tuple[str, str]]:
             path = "contributions"
         for part in parts:
             path += f"[{part}]" if isinstance(part, int) else f".{part}"
-        if error.validator == "required":
-            for key in error.validator_value:
-                if key not in error.instance:
+        required, instance = error.validator_value, error.instance
+        if (
+            error.validator == "required"
+            and isinstance(required, list)
+            and isinstance(instance, dict)
+        ):
+            for key in required:
+                if key not in instance:
                     issue = (f"{path}.{key}", f"requires {key}")
                     if issue not in issues:
                         issues.append(issue)
