@@ -54,6 +54,8 @@ score or verdict.
 - **AEBench writer spec:** [`docs/aebench-writer-spec/`](docs/aebench-writer-spec/README.md),
   which turns an artifact into a [Cupola](https://github.com/cupola-org/cupola) task (Cupola
   succeeds AEBench) whose oracle re-runs the experiments and compares the regenerated numbers.
+  Its [evaluation contract](docs/aebench-writer-spec/evaluation.md) (`aebench-loop/v1`) turns a
+  finished Cupola run into an evaluation record with per-claim verdicts.
 - **End-to-end example:** [`examples/benford-e2e/`](examples/benford-e2e/README.md), a code-free
   Benford's Law artifact and its Cupola task; an implementation built from its specs alone
   scores 4/4 ([walkthrough](examples/benford-e2e/GUIDE.md)).

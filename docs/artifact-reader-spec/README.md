@@ -244,6 +244,10 @@ outputs: [oracle_result.json]               # paths relative to this record
 reader_warnings: 2                          # count of §4 warnings
 ```
 
+An evaluator MAY add top-level keys; a reader ignores keys it does not know. A Cupola run's record,
+with per-claim verdicts and rescores, is specified by `aebench-loop/v1`
+([`../aebench-writer-spec/evaluation.md`](../aebench-writer-spec/evaluation.md)).
+
 An artifact's **stage** is derived, never written into the artifact:
 
 - `pre-evaluation` — no known evaluation record carries its content digest;
