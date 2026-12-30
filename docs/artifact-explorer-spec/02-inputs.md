@@ -50,7 +50,15 @@ The explorer applies JR §2.2 rule 1 unchanged: it reads the artifact through th
 [Artifact Reader](../artifact-reader-spec/README.md), reads `evaluable-artifact/v3` and
 `evaluable-artifact/v2` natively, and reads any other or missing `format_version`, and a missing
 or unparsable `manifest.yml`, with the reader's repairs, adding each reader warning as a build
-warning (§3.2). Only a reader rejection (Reader §5) is a gate rejection (exit `2`).
+warning (§3.2). A gate rejection (exit `2`) is a reader rejection (Reader §5), or, for an
+artifact directory given directly, a manifest (§2.3, including a Reader §3.1 case B variant) that
+fails the encoding gate. Nothing else rejects the artifact.
+
+**The explorer renders the Reader's repaired view.** The rules of §2.3–§2.6 and §3 apply to the
+read model that the Reader returns (Reader §3), not to the raw files. Each repair becomes one
+build warning (§3.2) whose text contains its Reader code, for example `RD-INDEX-BARE-LIST` or
+`RD-PATH-CASE`. The explorer MUST NOT undo a repair, and MUST NOT apply a repair the Reader does
+not define for that input.
 
 - `sdk_version` is copied into `identity` (§3.3) and MUST NOT change behavior (JR §2.2 rule 2).
 - `producer`, `origin`, and other producer extensions are opaque: copied for display, never
@@ -75,18 +83,31 @@ the JR §2.3 table:
 | Exhibits index | `paths.exhibits`, else `exhibits.yml` | SDK §2.3.1 | §3.8 |
 | README | probe (§2.6) | Markdown or text | §3.13 |
 
-**Malformed content is reported, not fatal.** When an index other than `manifest.yml` is
-declared but missing, or is read (because it is declared or exists at its default file name)
-and fails path safety (§2.5), does not parse, or lacks its top-level list, the explorer uses an
-empty list and adds a build warning (§3.2) naming the file. An index that is
-**not declared** and absent at its default file name is simply empty, with no warning: absence
-is not a defect (I3). A list element that is not a
-mapping is skipped with a warning. Contribution loading additionally produces the contribution
-diagnostics of the JR §2.3.1 contributions table; §3.5 says which list the site shows.
+**Malformed content is repaired or reported, not fatal.** Index files are located and read as
+Reader §3.2 says, with its repairs, each a build warning (§3.2) naming the file and the code:
+
+- `paths.<name>` names a missing file and the default file exists: the default file is read
+  (`RD-INDEX-DECLARED-MISSING`);
+- neither exists, but a `.yaml` or letter-case variant of the default name does: it is read
+  (`RD-INDEX-NAME`);
+- the top level is a list: that list is used (`RD-INDEX-BARE-LIST`);
+- the top level is a mapping without the expected key, and exactly one other key (not
+  `_generated`) holds a list: that list is used (`RD-INDEX-KEY`).
+
+When no repair applies — the declared file and every fallback are missing, or the file fails
+path safety (§2.5, `RD-PATH-UNSAFE`), is not valid UTF-8 or does not parse
+(`RD-INDEX-UNREADABLE`), or yields no list (`RD-INDEX-NO-LIST`) — the explorer uses an empty
+list and adds a build warning naming the file. An index that is **not declared** and absent at
+its default file name is simply empty, with no warning: absence is not a defect (I3). A list
+element that is not a mapping is skipped with a warning (`RD-RECORD-NOT-MAPPING`). The figures
+index, the references export (§3.12), and the related-work export (§3.14) are not Reader indexes,
+but the explorer reads them with the same shape rules and codes. Contribution loading
+additionally produces the contribution diagnostics of the JR §2.3.1 contributions table; §3.5
+says which list the site shows.
 
 **Duplicate IDs.** When two records of one collection share an `id` (or an experiment `slug`),
-both are kept in declaration order and a warning names the duplicate. Every lookup by that ID —
-cross-references, joins (§4.4), and routes (§5.3) — resolves to the **first** record. Derived
+both are kept in declaration order and a warning names the duplicate (`RD-ID-DUPLICATE`).
+Every lookup by that ID — cross-references, joins (§4.4), and routes (§5.3) — resolves to the **first** record. Derived
 cross-reference lists (§3) are filled on the first record only; a later duplicate keeps its
 copied fields and has empty derived lists.
 
@@ -96,9 +117,29 @@ YAML values are projected into JSON by the rule in §3.1.
 **YAML reading.** Every YAML file is read as UTF-8 (a leading byte-order mark is ignored) under
 the YAML 1.2 core schema, as the SDK bindings read it (SDK §5): `yes`, `no`, `on`, `off`,
 dates, and timestamps are strings, never booleans or date values. A mapping that repeats a key is
-a parse error. A `manifest.yml` that is not valid UTF-8 or does not parse is read as absent
-(Reader §3.1 case C, a build warning); any other index that is not valid UTF-8 or does not parse is a malformed index
-(a build warning, above).
+a parse error.
+
+**Manifest encoding gate.** The manifest is `manifest.yml`, or the variant that Reader §3.1
+case B reads (for example `manifest.yaml`). It **fails the encoding gate** when any of these
+holds:
+
+- its bytes are not valid UTF-8;
+- it contains a NUL byte (`00`);
+- YAML 1.2 §5.2 encoding detection, applied to its first four bytes (a byte-order mark, or the
+  pattern of zero bytes around the first character), identifies UTF-16 or UTF-32.
+
+So UTF-16 without a byte-order mark (`66 00 6F 00` for `fo`), which is valid UTF-8 byte by byte,
+still fails. **Direct artifact input** — the artifact directory of mode A, and of mode C, whose
+artifact is gated as in mode A (§2.7 item 1) — whose manifest fails the encoding gate is a
+format-gate rejection: exit `2`, nothing written. The explorer does not apply Reader §3.1
+case C to it, because reading it as absent would drop every declaration silently and render a
+different artifact. Inside a sealed run (`snapshot/artifact/`, §2.4 item 3) the gate does **not**
+reject: the explorer follows the Reader there (case C, read as absent, `RD-MANIFEST-UNREADABLE`,
+a build warning), so that it renders what the judge evaluated.
+
+A manifest that passes the encoding gate but does not parse, or is not a mapping, is read as
+absent in every mode (Reader §3.1 case C, `RD-MANIFEST-UNREADABLE`, a build warning). Any other index that is not valid UTF-8 or does not parse is a malformed index
+(`RD-INDEX-UNREADABLE`, a build warning, above).
 
 ## 2.4 Run gate (mode B)
 
@@ -114,7 +155,9 @@ a parse error. A `manifest.yml` that is not valid UTF-8 or does not parse is rea
    `snapshot/`) and `outputs`. A file present in the directory but not listed is never read.
 3. **Artifact-informed scope** (`scope: artifact-informed`): the artifact is
    `snapshot/artifact/`. It passes the format gate (§2.2) like any artifact; a rejection there is
-   a run-gate rejection.
+   a run-gate rejection. The manifest encoding gate of §2.3 does **not** apply here: a snapshot
+   manifest that fails it is read as absent, as the Reader reads it (Reader §3.1 case C), with
+   the warning `RD-MANIFEST-UNREADABLE`, so the site shows the artifact the judge evaluated.
 4. **Paper-only scope** (`scope: paper-only`): there is no artifact. The explorer builds the core
    document from an **empty artifact**: `identity.id` and `identity.title` are `null`,
    `identity.origin`, `format_version`, `sdk_version`, and `producer` are `null`, `identity.extra`
@@ -127,8 +170,9 @@ a parse error. A `manifest.yml` that is not valid UTF-8 or does not parse is rea
    is `not-requested`. It is gated and read exactly like any other mode-B run; nothing in this
    specification distinguishes it except how the review part of the overlay is presented (§4.3).
    The explorer's test for "judge-only" is the one of §4.1 (`judge_only`).
-6. **Unreadable outputs.** A JSON file listed in `outputs` that §4 reads, and that is not valid
-   UTF-8 JSON or not a JSON object, is a run-gate rejection (exit `2`) even though its hash
+6. **Unreadable outputs.** A JSON file listed in `outputs` that §4 reads, and that is
+   unparsable under §2.8 (I-JSON; this includes a top-level value that is not an object), is a
+   run-gate rejection (exit `2`) even though its hash
    matches: a sealed run is never rendered with part of its analysis missing (I9). A JSON object
    that lacks the key §4 reads from it, such as the status object `{status, reason}` that JR §6.2
    writes for a stage that did not run, is valid: each key read from it takes its default
@@ -169,9 +213,12 @@ conforming explorers find the same files.
 | Reflection | fixed name `reflection.md` (SDK §5) | — |
 | Figure images (OPTIONAL, §3.11) | `paths.figures` / `paths.exhibits` | image files at any depth that sit under a directory named `figures`, `figure`, `fig`, `plots`, or `images`, or under a declared experiment `directory`, or whose file name starts with `fig`/`figure` followed by a digit or separator (only when §3.11 item 3 allows it: no figures index is declared, and no exhibits index is declared but missing or unreadable, or lists a figure) |
 
-A declared path that does not resolve, or that resolves to a file that does not parse, is **not**
-replaced by a probe: the declaration wins and is
-shown as unresolved (§2.5), so a broken declaration stays visible.
+A declared path is first resolved with the Reader's path repair: when it does not exist and
+exactly one existing path differs from it only in letter case, it resolves to that path
+(`RD-PATH-CASE`, a build warning). A declared path that still does not resolve
+(`RD-PATH-UNRESOLVED` or `RD-PATH-UNSAFE`), or that resolves to a file that does not parse, is
+**not** replaced by a probe: the declaration wins and is shown as unresolved (§2.5), so a broken
+declaration stays visible.
 
 ## 2.7 Unsealed preview (mode C, OPTIONAL)
 
@@ -185,7 +232,8 @@ the caller passes an explicit opt-in flag naming the outputs directory. Then:
    `artifact-reconciliation.json`, `review-draft.md`, `paper-review.md`, `reference-check.json`,
    `evidence-packet.json` (read for §4.6.2 only), `visual-coverage.json`, and
    `artifact-visual-coverage.json` (§4.3).
-   Each is parsed as JR §6 defines it; a file that does not parse is skipped with a warning.
+   Each is parsed as JR §6 defines it, under §2.8; a file that does not parse is skipped with a
+   warning.
    This list is closed: no other file in the outputs directory is parsed. The only other files
    mode C touches are those named by `review-output:` citations and by visual-record
    `image_path` values, which are copied (never parsed) under the rule of §4.7.
@@ -195,3 +243,21 @@ the caller passes an explicit opt-in flag naming the outputs directory. Then:
 4. Every page of the site shows the banner of §5.5: the analysis is unsealed and could have been
    altered after it was produced.
 5. Without the opt-in flag, an outputs directory without a valid seal is a run-gate rejection.
+
+## 2.8 JSON reading
+
+Every JSON file the explorer reads — from a run, an outputs directory (§2.7), or a file named
+under §4.8 or §4.9 — is parsed as **I-JSON** (RFC 7493). The file is
+**unparsable** when any of these holds:
+
+- it is not valid UTF-8, or starts with a byte-order mark;
+- an object repeats a member name;
+- it holds `NaN`, `Infinity`, `-Infinity`, or a number that is not finite as an IEEE 754 double
+  (for example `1e400`);
+- a string or member name holds a lone surrogate (for example `"\ud800"`);
+- its top-level value is not an object (for example a top-level array).
+
+The explorer never picks one of two duplicate members and never reads a non-finite number as a
+value. What an unparsable file means depends on where it is: a run file is a run-gate rejection
+(exit `2`, §2.4 items 1 and 6); a mode-C file is skipped with a warning (§2.7); a §4.8 or §4.9 file is
+rejected as those sections say. Credit: Bo SP-04 (bastoica).

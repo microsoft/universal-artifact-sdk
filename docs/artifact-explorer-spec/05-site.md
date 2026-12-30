@@ -27,9 +27,9 @@
 ```
 
 Only referenced files are copied: the site is not a mirror of the artifact. A copied Markdown
-file also brings every target in its `embedded` map that resolves (§3.1: link and image
+file also brings every target in its `markdown_links` row that resolves (§3.1: link and image
 targets alike), and a copied Markdown target brings its own targets in turn; each file is copied
-once. No other file is written.
+once and examined once, so a cycle of links ends. No other file is written.
 
 ## 5.3 Sections and routes
 
@@ -348,7 +348,7 @@ record) but MUST contain the phrase.
 | Kind | Rendering |
 |------|-----------|
 | `image` | inline `<img>` with alternative text: the first non-empty of the record's `alt_text` (exhibits), its caption, its ID, the file name. §3.8 and every other image use this one chain |
-| `markdown` | rendered as CommonMark with raw HTML disabled (§3.1), then sanitized (§6.2). Each link or image destination is looked up in the asset reference's `embedded` map: a non-`null` value is rewritten to its `url` (keeping the original `#fragment` for links); an external `http:`, `https:`, or `mailto:` link is an external link (§6.3); an external image is never loaded and is shown as its alternative text followed by its URL as text; any other target is shown as text |
+| `markdown` | rendered as CommonMark with raw HTML disabled (§3.1), then sanitized (§6.2). Each link or image destination is looked up in the file's row of `markdown_links` (§3.1), keyed by the file's `url`; for a document from an earlier v1 builder without `markdown_links`, in the asset reference's `embedded` map: a non-`null` value is rewritten to its `url` (keeping the original `#fragment` for links); an external `http:`, `https:`, or `mailto:` link is an external link (§6.3); an external image is never loaded and is shown as its alternative text followed by its URL as text; any other target is shown as text |
 | `text` | escaped, preformatted; large files MAY be truncated in view with a link to the full file |
 | `pdf` | link, or embedded viewer from the copied file |
 | `other` | download link only |
