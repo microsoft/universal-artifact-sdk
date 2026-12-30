@@ -31,6 +31,8 @@ This example takes that study through the whole path:
    compared output, re-runs every experiment in a clean copy, and compares the regenerated
    numbers with the reference values, so numbers copied from the paper cannot pass.
 
+For a diagram of how the components connect and step-by-step commands, see [`GUIDE.md`](GUIDE.md).
+
 ## Layout
 
 | Path | What it is |
