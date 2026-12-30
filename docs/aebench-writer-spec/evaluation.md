@@ -39,9 +39,9 @@ The key words MUST, MUST NOT, SHOULD, and MAY are used as in RFC 2119.
 
 | File | Required | Used for |
 |------|----------|----------|
-| `oracle_result.json` | yes | The original evaluation: `status`, `score`, `phases[]` with `checks[]`. |
+| `oracle_result.json` | yes, unless `task_result.json` has `oracle_result` | The original evaluation: `status`, `score`, `phases[]` with `checks[]`. |
 | `result.jsonl` | yes, unless `task_result.json` has `runtime_result` | The last line: agent, model, times, exit code. |
-| `task_result.json` | no | Task id, `case_dir`, `finished_at`, `runtime_result`. |
+| `task_result.json` | no | Task id, `status`, `case_dir`, `finished_at`, `runtime_result`, and `oracle_result`. |
 | `run_metadata.json` | no | `framework.commit`, `framework.modified`, and fallbacks for agent and model. |
 | `audit_report.json` | no | `integrity` (§2.3). |
 | `oracle_rescore_<time>.json` | no, any number | One more evaluation each (§6). |
@@ -50,18 +50,40 @@ The key words MUST, MUST NOT, SHOULD, and MAY are used as in RFC 2119.
 
 | File | Required | Used for |
 |------|----------|----------|
-| `evaluation-record.template.yml` | yes, unless `--artifact` is given | The `artifact` block, task id, `expected_score`, `results_compared`. |
-| `refs/reference-values.json` | no | The compared result ids. |
+| `evaluation-record.template.yml` | yes, unless `--artifact` is given | The `artifact` block and the keys of §1.1. |
+| `refs/reference-values.json` | no | The compared result ids: its top-level keys other than `_generated` (README §10). |
 | `task.toml` | no | `[oracle] expected_score` when the template lacks it. |
+
+**The original run's oracle source.** Cupola writes `oracle_result.json` only when the oracle
+ran, so its `status` is `success` or `error`, never `pending`. When the oracle never ran, the
+only verdict is `task_result.json` `oracle_result`, with `status: pending` and score 0. The
+original evaluation's **oracle source** is `oracle_result.json` when present, else
+`task_result.json` `oracle_result`. Both have the same fields. Everything below that reads "the
+oracle file" of the original run reads this source.
 
 Everything else Cupola writes (monitor files, `runner_output.log`, workspace archives) is out of
 scope for `aebench-loop/v1`.
 
+### 1.1 Template keys the importer depends on
+
+README §8 requires these template values. When one is missing or `null`, the importer uses the
+fallback and warns.
+
+| Template key | Required value | If missing |
+|--------------|----------------|------------|
+| `artifact` | the artifact block of README §8 | no template: `IM-NO-TEMPLATE` (error) unless `--artifact` is given (§4) |
+| `evaluator.config.task` | the `task_id` | P4 cannot run; warning `IM-TEMPLATE-INCOMPLETE` |
+| `outcome.expected_score` | `4` | `task.toml` `[oracle] expected_score`, else `4`; warning `IM-TEMPLATE-INCOMPLETE` |
+| `outcome.results_compared` | the number of compared results (the entries of `refs/reference-values.json` other than `_generated`) | that count, else `null`; warning `IM-TEMPLATE-INCOMPLETE` |
+| `reader_warnings` | the count of Reader §4 warnings | `null`; warning `IM-TEMPLATE-INCOMPLETE` |
+
+The warning's message names each missing key.
+
 ## 2. Run → record mapping
 
 The importer writes one `evaluation-record.yml`. Its top-level fields have the shape of Reader
-§7.3 and describe the **latest** evaluation (§6). It adds three top-level keys: `evaluations`, `integrity`, and `warnings`. A reader that only
-knows Reader §7.3 ignores them.
+§7.3 and describe the **latest** evaluation (§6). It adds three top-level keys: `evaluations`,
+`integrity`, and `warnings`. A reader that only knows Reader §7.3 ignores them.
 
 ### 2.1 Top-level fields
 
@@ -76,23 +98,29 @@ knows Reader §7.3 ignores them.
 | `evaluator.config.agent` | the `result.jsonl` line's `agent_kind`, else `run_metadata.json` `agent` |
 | `evaluator.config.model` | the `result.jsonl` line's `agent.model`, else `run_metadata.json` `model` |
 | `started_at`, `finished_at`, `status`, `outcome` | the latest evaluation's (§2.2) |
-| `outputs` | the Cupola files read, as paths relative to the record: `oracle_result.json`, each `oracle_rescore_<time>.json`, then `task_result.json`, `result.jsonl`, `run_metadata.json`, `audit_report.json` when present |
+| `outputs` | the Cupola files read, as paths relative to the record: `oracle_result.json` (when present), each `oracle_rescore_<time>.json`, then `task_result.json`, `result.jsonl`, `run_metadata.json`, `audit_report.json` when present |
 | `reader_warnings` | the template's value; `null` without a template |
 | `integrity` | §2.3 |
 | `evaluations` | every evaluation, oldest first (§2.2, §6) |
 | `warnings` | every `IM-*` warning (§5.2) as `{code, message}`, sorted by code then message, each once |
 
-Times are UTC strings ending in `Z`, quoted. `result.jsonl` holds one line per run written to the
-directory; the importer uses the last complete line.
+**Times.** Every time is written as a quoted string `YYYY-MM-DDTHH:MM:SS[.f…]Z`. The importer
+converts the source's offset to UTC (`+00:00` becomes `Z`; a time without an offset is taken as
+UTC) and keeps the source's fractional seconds exactly as given: the same digits, none added or
+dropped. A time that does not parse is written as given. Ordering (§6) compares the parsed
+instants, never the strings.
+
+`result.jsonl` holds one line per run written to the directory; the importer uses the last
+complete line.
 
 ### 2.2 One evaluation
 
-Each entry of `evaluations[]` comes from one oracle file: `oracle_result.json` for the original
-run, or one `oracle_rescore_<time>.json`.
+Each entry of `evaluations[]` comes from one oracle file: the original run's oracle source (§1),
+or one `oracle_rescore_<time>.json`.
 
 | Entry field | Original run | Rescore |
 |-------------|--------------|---------|
-| `source` | `oracle_result.json` | `oracle_rescore_<time>.json` |
+| `source` | `oracle_result.json`, or `task_result.json#oracle_result` when that is the oracle source | `oracle_rescore_<time>.json` |
 | `started_at` | the `result.jsonl` line's `started_at` (the agent's start) | `rescore.started_at` |
 | `finished_at` | `task_result.json` `finished_at`, else the `result.jsonl` line's `finished_at` | `rescore.finished_at` |
 | `evaluator_version` | `run_metadata.json` `framework.commit` | `rescore.framework.commit` |
@@ -108,15 +136,16 @@ run, or one `oracle_rescore_<time>.json`.
 | `outcome` field | Source |
 |-----------------|--------|
 | `score` | the oracle file's `score` |
-| `expected_score` | the template's `outcome.expected_score`, else `task.toml` `[oracle] expected_score`, else `4` |
+| `expected_score` | the template's `outcome.expected_score`, else as §1.1 |
 | `phases` | `{<phases[].phase>: <phases[].status>}`, in the order the phases ran |
-| `results_compared` | the template's `outcome.results_compared`, else the number of entries in `refs/reference-values.json`, else `null` |
+| `results_compared` | the template's `outcome.results_compared`, else as §1.1 (the number of entries of `refs/reference-values.json` other than `_generated`) |
 | `results_passed` | the number of `result:<id>` checks in the `experiment_runs` entry of `phases[].checks[]` with `status: passed`; `null` when that phase has no checks (it was `pending`, it raised, or the file predates checks) |
 | `agent_exit_code` | the `result.jsonl` line's `agent.exit_code` (an integer, else `null`); the same for every evaluation, since a rescore does not rerun the agent |
 
 This replaces the counting rule of the earlier README §8 text: `results_compared` is the number
-the task compares, not the number of checks that happened to run. When the phase ran and the
-two differ, the importer warns `IM-RESULTS-COUNT`.
+the task compares, not the number of checks that happened to run. When `experiment_runs` has
+checks and `results_compared` differs from the number of distinct `result:<id>` checks in it, the
+importer warns `IM-RESULTS-COUNT`; the mismatch is never an error.
 
 ### 2.3 `integrity`
 
@@ -140,20 +169,24 @@ top-level, not per evaluation.
 `status` says whether the **evaluation process** finished. The score says how well the agent did.
 They are separate fields and MUST NOT be derived from each other.
 
-| Oracle file | `status` |
-|-------------|----------|
-| `status` is `pending` (the oracle never ran) | `failed` |
+| Source | `status` |
+|--------|----------|
+| `task_result.json` `status` or the `result.jsonl` line's `status` is `interrupted` (original run only) | `aborted` |
+| the oracle source's `status` is `pending` (the oracle never ran; only `task_result.json` `oracle_result` carries it) | `failed` |
 | `status` is `error` and `phases` is empty (the oracle itself broke) | `failed` |
 | any other | `completed` |
 
 So a run with score 0, an agent that hit its time limit (exit code 124), or a failed phase is
-still `completed`. The importer never writes `aborted`: a run without a run result is an input
-error (`IM-NO-RUN-RESULT`, §5.1). A phase whose `error` is set raised an exception rather than
+still `completed`. Rows are tried in order. `aborted` is in the record's status enum (Reader
+§7.3); Cupola's models define `interrupted` (`TaskStatus`, `RunStatus`), but at the pinned commit
+an interrupted run writes neither `result.jsonl` nor `task_result.json`, so in practice it ends
+in `IM-NO-RUN-RESULT` (§5.1) and the row covers later Cupola versions that record it. A phase whose `error` is set raised an exception rather than
 failing a check; the importer warns `IM-ORACLE-EXCEPTION` and keeps the phase's status.
 
 ### 3.2 Per-result outcome and `basis`
 
-For each id in `refs/reference-values.json` (else each `result:<id>` check found), `results.<id>`
+For each top-level key of `refs/reference-values.json` other than `_generated` (else each
+`result:<id>` check found), `results.<id>`
 is `{status, basis}`:
 
 | `status` | When |
@@ -213,9 +246,11 @@ The record must name the exact artifact bytes and the exact task the run evaluat
 | P6 | Each rescore has `rescore.task_files_sha256`. | warning `IM-NO-TASK-FILES-HASH` |
 | P7 | All rescores have the same `task_files_sha256`. | warning `IM-ORACLE-CHANGED`: the oracle or reference values changed between rescores, so their scores are not comparable |
 
-A marker naming `aebench-writer/v1` fails P1: a v1 task does not run on current Cupola
-(README §12). Without a template, P1, P2, and P4's template side are skipped; `--artifact` is then
-required (else `IM-NO-TEMPLATE`).
+P1 is always an error. A template that exists but whose marker is missing or names another
+version (such as `aebench-writer/v1`, which does not run on current Cupola, README §12) fails
+with `IM-NO-TEMPLATE` even when `--artifact` is given: the artifact never stands in for a wrong
+template. Only when the task directory has **no** template file does `--artifact` stand in; P1,
+P2, and P4 are then skipped.
 
 ## 5. Failures and writing
 
@@ -226,9 +261,9 @@ exit with code 2.
 
 | Code | Meaning |
 |------|---------|
-| `IM-NO-ORACLE-RESULT` | `oracle_result.json` is missing, unreadable, or not a JSON object. |
+| `IM-NO-ORACLE-RESULT` | There is no oracle source (§1): `oracle_result.json` is missing, unreadable, or not a JSON object, and `task_result.json` has no `oracle_result` object. |
 | `IM-NO-RUN-RESULT` | Neither `result.jsonl` nor `task_result.json` `runtime_result` holds a run result. |
-| `IM-NO-TEMPLATE` | No readable writer v2 template, and no `--artifact` (P1). |
+| `IM-NO-TEMPLATE` | The template exists but is unreadable, has no `artifact` block, or fails P1; or there is no template and no `--artifact`. |
 | `IM-DIGEST-MISMATCH` | P2 or P3 failed. |
 | `IM-TASK-MISMATCH` | P4 failed. |
 | `IM-RECORD-INVALID` | The built record breaks §5.4. |
@@ -253,7 +288,8 @@ prints it, and exits 0.
 | `IM-ORACLE-CHANGED` | P7. |
 | `IM-ORACLE-EXCEPTION` | A phase raised an exception (`phases[].error` set) (§3.1). |
 | `IM-NO-CHECKS` | `experiment_runs` has no checks, so `results_passed` is `null` and every result is `not-run`. |
-| `IM-RESULTS-COUNT` | `results_compared` differs from the number of `result:<id>` checks in a phase that ran. |
+| `IM-RESULTS-COUNT` | `results_compared` differs from the number of distinct `result:<id>` checks in an `experiment_runs` phase that has checks (§2.2). |
+| `IM-TEMPLATE-INCOMPLETE` | A template key of §1.1 is missing; its fallback was used. |
 | `IM-NO-CLAIM-LINKS` | No `--artifact`, so `claims` is `null` (§3.4). |
 | `IM-DIGEST-UNCHECKED` | No `--artifact`, so P3 was not done; the digest is the template's. |
 | `IM-AUDIT-FLAGGED` | The audit says `review` or `blocked` (§2.3). |
@@ -281,8 +317,10 @@ Before writing, the importer checks the record it built (Bo's V1–V3). A failur
    `sha256:<64 lowercase hex>`.
 2. In each evaluation: `score` and `expected_score` are integers (not booleans),
    `0 ≤ score ≤ expected_score`, and `score` equals the number of phases with status `success`;
-   `results_passed` and `results_compared` are integers or `null`, and
-   `results_passed ≤ results_compared`.
+   `results_passed` and `results_compared` are integers or `null`; and `results_passed` is at
+   most the number of distinct `result:<id>` checks in the `experiment_runs` entry of
+   `phases[].checks[]`. `results_passed` is not checked against `results_compared`: a difference
+   is the warning `IM-RESULTS-COUNT`.
 3. Every path in `outputs` exists, relative to the record's directory.
 
 ## 6. Several evaluations
@@ -292,8 +330,9 @@ Before writing, the importer checks the record it built (Bo's V1–V3). A failur
 all:
 
 1. `evaluations[]` has the original run first, then each rescore. Rescores are ordered by
-   `rescore.started_at`, ties by file name (`<time>`, then `_2`, `_3`, …).
-2. The **latest** evaluation is the one with the greatest `started_at`; ties go to the later entry.
+   `rescore.started_at` as parsed instants, ties by file name (`<time>`, then `_2`, `_3`, …).
+2. The **latest** evaluation is the one with the greatest `started_at`, compared as parsed
+   instants (§2.1, Times); ties, and times that do not parse, go to the later entry.
    The top-level `evaluator.version`, `started_at`, `finished_at`, `status`, and `outcome` are
    copied from it, so a reader that only knows Reader §7.3 sees the latest verdict.
 3. Each evaluation keeps its own `task_files_sha256` and `evaluator_version`. Scores of rescores
@@ -312,10 +351,10 @@ a claim `C2` with no result. Unless a row says otherwise, the importer runs with
 | L2 | L1 again | Exit 0, "up to date"; the file's bytes and modification time are unchanged. |
 | L3 | The fixture with `"n": 11` (writer W3) | `status: completed`, `score: 3`, `results_passed: 0`, `R1` `failed`, `C1` `fail`. |
 | L4 | The oracle run with `--oracle-fail-fast` stopping at `artifact_build` | `status: completed`, `score: 1`; `experiment_runs` is `pending`; `results_passed: null`; `C1` `unassessable`; warning `IM-NO-CHECKS`. |
-| L5 | `oracle_result.json` with `status: pending`, score 0 | `status: failed`; the score stays 0. |
+| L5 | The agent's step fails before the oracle runs: no `oracle_result.json`; `task_result.json` has `oracle_result` `{status: pending, score: 0, phases: []}` | Exit 0. The original evaluation's `source` is `task_result.json#oracle_result`; `status: failed`; the score stays 0. |
 | L6 | The agent timed out (exit code 124) and left nothing | `status: completed`, `agent_exit_code: 124`. |
 | L7 | `e1` with an `expected_runtime` above the budget, so `experiment:e1:run` says `not re-executed` | `R1` basis `agent-workspace`; `C1` `unverifiable` / `agent-workspace`. |
-| L8 | No `oracle_result.json` | Exit 2, `IM-NO-ORACLE-RESULT`; nothing written. |
+| L8 | A template whose marker names `aebench-writer/v1`, with `--artifact` | Exit 2, `IM-NO-TEMPLATE`; nothing written. |
 | L9 | `--artifact` whose content differs from the task's | Exit 2, `IM-DIGEST-MISMATCH`; nothing written. |
 | L10 | The template's `evaluator.config.task` changed to another id | Exit 2, `IM-TASK-MISMATCH`. |
 | L11 | `--out` inside `--artifact` | Exit 2, `IM-UNSAFE-OUT`; nothing written. |
@@ -325,6 +364,9 @@ a claim `C2` with no result. Unless a row says otherwise, the importer runs with
 | L15 | Without `--artifact` | Exit 0; every `claims` is `null`; warnings `IM-NO-CLAIM-LINKS` and `IM-DIGEST-UNCHECKED`. |
 | L16 | `audit_report.json` with `status: review` | `integrity.status: review`; warning `IM-AUDIT-FLAGGED`; the score is unchanged. |
 | L17 | `result.jsonl` whose last line is cut off | Exit 0; the previous line is used; warning `IM-RUN-RESULT-TRUNCATED`. |
+| L18 | A template without `outcome.results_compared` | Exit 0; `results_compared` is the number of keys of `refs/reference-values.json` other than `_generated`; warning `IM-TEMPLATE-INCOMPLETE`. |
+| L19 | `oracle_rescore_20261215T000047Z.json` with `rescore.started_at: "2026-12-15T00:00:47.123456+00:00"` | That evaluation's `started_at` is `"2026-12-15T00:00:47.123456Z"`. |
+| L20 | As L5, but `task_result.json` is missing too | Exit 2, `IM-NO-ORACLE-RESULT`; nothing written. |
 
 ## 8. Not covered
 

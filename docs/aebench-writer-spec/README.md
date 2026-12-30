@@ -365,7 +365,19 @@ expected_score, results_passed, results_compared}`, where `score` is `oracle_res
 `pending` or raised). The record carries the artifact's content digest.
 
 The writer emits `evaluation-record.template.yml` with the `artifact` block already filled, so the
-record refers to the exact artifact bytes the task was built from. Its `artifact.location` MUST NOT
+record refers to the exact artifact bytes the task was built from. The importer
+([`evaluation.md`](evaluation.md) §1.1) depends on these template values, which the writer MUST
+write:
+
+| Template key | Value |
+|--------------|-------|
+| `artifact` | `id`, `content_digest`, `location` (below), and `kind` of the artifact |
+| `evaluator.config.task` | the `task_id` (§1) |
+| `outcome.expected_score` | `4` |
+| `outcome.results_compared` | the number of compared results: the entries of `refs/reference-values.json` other than `_generated` (§6) |
+| `reader_warnings` | the count of Reader §4 warnings |
+
+Its `artifact.location` MUST NOT
 be a host path (the bundle is shipped and the record is shared):
 
 | `upstream` option | `artifact.location` |
