@@ -4,7 +4,8 @@
 > **Source of truth for**: How an artifact becomes a Cupola task bundle: applicability by
 > artifact kind, the task view, `task.toml` fields (including the `goal` block), the generated
 > task instructions, reference values and tolerances, the four oracle phases and how their checks
-> appear in `oracle_result.json`, and what is left to a human.
+> appear in `oracle_result.json`, and what is left to a human. How a finished run fills the
+> evaluation record is in [`evaluation.md`](evaluation.md) (`aebench-loop/v1`).
 
 # AEBench Writer — Specification
 
@@ -358,13 +359,25 @@ After the Cupola run, the runner (or a post-step) writes `evaluation-record.yml`
 the run's output directory with `evaluator: {type: cupola, name: Cupola, version: <Cupola commit
 from run_metadata.json framework.commit>}`, `config: {task, agent, model}`, and `outcome: {score,
 expected_score, results_passed, results_compared}`, where `score` is `oracle_result.json` `score`,
-`results_compared` is the number of `result:<id>` checks in the `experiment_runs` entry of
-`phases[].checks[]`, and `results_passed` is how many of them have `status: passed` (`null` when the
-phase has no checks, i.e. it was `pending` or raised). The record carries the artifact's content
-digest.
+`results_compared` is the number of results the task compares (the template's value), and
+`results_passed` is how many `result:<id>` checks in the `experiment_runs` entry of
+`phases[].checks[]` have `status: passed` (`null` when the phase has no checks, i.e. it was
+`pending` or raised). The record carries the artifact's content digest.
 
 The writer emits `evaluation-record.template.yml` with the `artifact` block already filled, so the
-record refers to the exact artifact bytes the task was built from. Its `artifact.location` MUST NOT
+record refers to the exact artifact bytes the task was built from. The importer
+([`evaluation.md`](evaluation.md) §1.1) depends on these template values, which the writer MUST
+write:
+
+| Template key | Value |
+|--------------|-------|
+| `artifact` | `id`, `content_digest`, `location` (below), and `kind` of the artifact |
+| `evaluator.config.task` | the `task_id` (§1) |
+| `outcome.expected_score` | `4` |
+| `outcome.results_compared` | the number of compared results: the entries of `refs/reference-values.json` other than `_generated` (§6) |
+| `reader_warnings` | the count of Reader §4 warnings |
+
+Its `artifact.location` MUST NOT
 be a host path (the bundle is shipped and the record is shared):
 
 | `upstream` option | `artifact.location` |
@@ -373,8 +386,9 @@ be a host path (the bundle is shipped and the record is shared):
 | `archive` with `url` | the `url` |
 | none, or `archive` with `path` | the artifact's manifest `id` |
 
-The full mapping from a Cupola run directory to a record (several runs, rescores, per-claim
-verdicts) is not part of this specification.
+The full mapping from a Cupola run directory to a record (inputs, per-claim verdicts, status
+versus score, provenance checks, failures, rescores) is the evaluation contract `aebench-loop/v1`
+in [`evaluation.md`](evaluation.md).
 
 ## 9. Left to the task author
 

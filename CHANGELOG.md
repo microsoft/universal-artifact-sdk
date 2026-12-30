@@ -12,8 +12,16 @@ boundary to v3 while retaining v2 reads. Package versions stay in lockstep.
 - Schema v3: optional result fields `output_path` (where re-running `produced_by` writes the
   evidence) and `volatile` (evidence keys a correct re-run does not reproduce byte for byte)
   (SPEC §2.3).
+- Spec: `aebench-loop/v1` ([`docs/aebench-writer-spec/evaluation.md`](docs/aebench-writer-spec/evaluation.md)),
+  the evaluation contract that fills `evaluation-record.yml` from a Cupola run: inputs, run →
+  record mapping, per-claim verdicts (`pass`/`fail`/`unverifiable`/`unassessable`), status versus
+  score, provenance checks, `IM-*` errors and warnings, and rescores. Adopted from Bo's
+  (`bastoica`) importer in `generative-artifact-explorer`. Addresses #99 §1.
 
 ### Changed
+- AEBench writer spec §8: `results_compared` is the number of results the task compares, not
+  the number of `result:` checks that ran; §8 now points to `aebench-loop/v1`. Reader spec §7.3:
+  an evaluator may add top-level keys to the record.
 - The npm package requires Node.js 22 or later (`engines.node` `>=22`); Node.js 20 reached
   end of life in April 2026. CI tests Node.js 22 and 24.
 - Development: vitest and `@vitest/coverage-v8` 5.0.3; Dependabot updates the vitest
