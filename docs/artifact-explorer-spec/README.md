@@ -54,7 +54,7 @@ where this document needs a field, it cites the section that defines it.
 | # | Document | Contents |
 |---|----------|----------|
 | 1 | [01-architecture.md](01-architecture.md) | Pipeline, build modes, invariants every conforming explorer keeps |
-| 2 | [02-inputs.md](02-inputs.md) | Accepted inputs, the format gate, the run gate, path safety, discovery probes |
+| 2 | [02-inputs.md](02-inputs.md) | Accepted inputs, the format gate and the Reader's repaired view, the run gate, path safety, discovery probes, JSON reading |
 | 3 | [03-data-model.md](03-data-model.md) | The `artifact-explorer/data/v1` document: every top-level key and how it is derived |
 | 4 | [04-run-overlay.md](04-run-overlay.md) | How a sealed run is read, joined to claims and contributions, and presented without promotion |
 | 5 | [05-site.md](05-site.md) | Site layout, sections, routes, rendering rules, required labels and phrases |

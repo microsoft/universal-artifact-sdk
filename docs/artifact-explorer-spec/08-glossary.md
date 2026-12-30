@@ -25,6 +25,9 @@
 | **Overlay** | The `evaluation` block: a run's analysis, read verbatim and joined to the artifact (§4). |
 | **Paper adapter** | A tool that turns a bare paper into a paper-origin artifact (JR §3). Its suggestions are labeled as such. |
 | **Probe** | A fixed, ordered list of conventional file names tried when the artifact declares no file for a role (§2.6). |
+| **Repaired view** | The Artifact Reader's read model of an artifact, after its repairs (Reader §3). The explorer renders this view, and each repair is a build warning carrying its `RD-` code (§2.2). |
+| **I-JSON** | The RFC 7493 profile of JSON under which the explorer parses every JSON input: UTF-8, no repeated member names, no `NaN` or `Infinity`, no lone surrogates; the explorer also requires a top-level object (§2.8). |
+| **Markdown link table** | `markdown_links`: one row per copied Markdown file, mapping each link destination to its asset reference or `null`; each file is examined once (§3.1). |
 | **Run gate** | JR §6.7 consumer validation, applied before anything in a run is read (§2.4). |
 | **Sealed run** | A run directory whose `manifest.json` passes JR §6.7. |
 | **Site** | The output directory: `index.html`, `data.json`, `assets/`, `run/`, and application files (§5.2). |

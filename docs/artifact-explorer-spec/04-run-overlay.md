@@ -234,7 +234,7 @@ key of the manifest's `outputs` (or `inputs`, for the snapshot paper):
   example the rendered page images under `visuals/`;
 - every file that a Markdown link or image in a copied run Markdown file resolves to (§2.5,
   Markdown targets, with the run directory as root), when it is a key of `outputs`; any other
-  target is `null` in that file's `embedded` map;
+  target is `null` in that file's `embedded` map and its `markdown_links` row (§3.1);
 - in paper-only scope, the snapshot paper (`manifest.paper`);
 - the `image_path` of every visual record (§4.3) that is a key of `outputs`.
 

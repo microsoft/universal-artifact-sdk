@@ -51,17 +51,42 @@
 
   A `markdown` asset reference also carries `embedded`: an object whose keys are the link
   destinations of the file and whose values are the asset reference of the file each resolves to
-  (§2.5, Markdown targets), or `null` when it is external, does not resolve, or is rejected. When
-  a Markdown file is reached again along the chain of references being expanded (a cycle such as
-  `a.md` → `b.md` → `a.md`), that repeated reference has `embedded` `null`; the file is still
-  copied once.
+  (§2.5, Markdown targets), or `null` when it is external, does not resolve, or is rejected.
+  `embedded` is **one level deep**: when a destination resolves to a Markdown file, its value is
+  that file's asset reference with `embedded` `null`. The target is a link, not an expansion; its
+  own destinations are in `markdown_links` (below). So a file reached by many paths, or through a
+  cycle such as `a.md` → `b.md` → `a.md`, is never expanded inside another, and the document
+  grows with the number of links, not the number of paths through them.
+
+  **`markdown_links`** (top-level, §3.2) is the flat link table of every Markdown file the site
+  copies: each `markdown` asset reference anywhere in the document, and every Markdown file
+  reached from one through its destinations, transitively. Each file is examined **at most
+  once**, however many references or links name it, so cycles end. The table is an object whose
+  keys are the files' `url` values (unique across artifact and run files, §5.2). Each value is
+  an object with the same keys and values as that file's `embedded` would have: every link
+  destination of the file, mapped to the asset reference it resolves to (Markdown targets again
+  with `embedded` `null`) or `null`. Keys at both levels are in code-point order. A file with no
+  destinations maps to `{}`. Example, for a README that links `docs/guide.md`, which links back:
+
+  ```json
+  "markdown_links": {
+    "assets/README.md": { "docs/guide.md": { "path": "docs/guide.md",
+      "url": "assets/docs/guide.md", "kind": "markdown", "embedded": null } },
+    "assets/docs/guide.md": { "../README.md": { "path": "README.md",
+      "url": "assets/README.md", "kind": "markdown", "embedded": null } }
+  }
+  ```
+
+  Credit: the flat table follows Bo's independent build (bastoica), which keys rows by file URL.
+
   Markdown is parsed as **CommonMark** (version 0.31.2) with raw HTML disabled: raw HTML is
   rendered as literal text and contributes no targets. The link destinations are those of every
   inline link, inline image, and link reference definition in the CommonMark parse, as the
   parser yields them (after backslash-escape and entity processing, before percent-decoding);
   autolinks and text inside code spans or code blocks contribute none. The builder and the viewer
-  MUST use the same parse, so every destination the viewer meets is a key of `embedded`. The
-  viewer serves embedded images and links only through this map (§5.7, §6.2).
+  MUST use the same parse, so every destination the viewer meets is a key of the file's row in
+  `markdown_links`. The viewer serves Markdown images and links only through that row (§5.7,
+  §6.2); for a reference outside any `embedded` map, the row and its `embedded` are equal.
 - **YAML to JSON.** YAML is read under the core schema of §2.3, so dates, timestamps, and
   `yes`/`no` are already strings and are copied verbatim (`2026-10-27 21:40:00` stays that
   string). `.nan`, `.inf`, `-.inf` → the strings `"nan"`, `"inf"`, `"-inf"`. Non-string mapping
@@ -115,23 +140,41 @@
   "reference_check": "§4.9, or null",
   "readme": "asset reference or null (§3.13)",
   "reflection": "asset reference or null (§3.13)",
+  "markdown_links": { "…": "§3.1, {} when no Markdown file is copied" },
   "evaluation": { "…": "§4, or null in mode A" },
   "warnings": [ "build warnings, human-readable, in the order encountered" ]
 }
 ```
 
+`warnings` includes one entry per Reader repair or Reader warning (§2.2), and its text contains
+the Reader code (for example `RD-INDEX-BARE-LIST`, `RD-PATH-CASE`, `RD-INVENTORY-MISMATCH`).
+Every other part of the document describes the repaired read model (§2.2): a record that the
+Reader repaired is copied as repaired, never as the raw file had it.
+
 `counts` holds the length of each listed collection as built. `evidence_inventory` is the
 manifest's own declaration and may disagree with `counts` (for example when the producer counted
 records the explorer could not read); the site labels the inventory "as declared in the
-manifest" and never reconciles the two. `generated_at` is the only value allowed to
+manifest" and never reconciles the two. Each declared key that differs from the Reader's
+computed inventory is still reported, as the Reader's `RD-INVENTORY-MISMATCH` warning (Reader
+§3.5). `generated_at` is the only value allowed to
 differ between two builds of the same inputs (I5). An explorer SHOULD let the caller fix it (for
 example from a `SOURCE_DATE_EPOCH`-style environment value) so that builds can be byte-identical.
 
 **Keys added within v1.** `related_work`, `counts.related_work`, `reference_check` (§4.9),
 `evaluation.paper_pages` (§4.6.2), `evaluation.approval` (§4.8), and `evaluation.review.visual`
-(§4.3) were added as optional keys within v1 (§1.5). A builder that implements them writes them
+(§4.3) were added as optional keys within v1 (§1.5). So was `markdown_links` (§3.1), with the
+rule that `embedded` is one level deep. A builder that implements them writes them
 as every other key (always present, `null` or `[]` when empty); a viewer MUST treat a missing one
-as `null` or `[]`, so documents from earlier v1 builders still render.
+as `null` or `[]` (`markdown_links` as `{}`), so documents from earlier v1 builders still render.
+
+**Why `markdown_links` stays in v1.** It is a new optional key, which §1.5 allows. The
+one-level `embedded` rule removes no key and changes no type: `embedded` `null` on a Markdown
+target was already a valid value (the old cycle rule), and a viewer that reads only `embedded`
+still renders every Markdown file that a record, `readme`, or `reflection` references directly;
+a Markdown file it opens through a link shows its targets as text until the viewer reads
+`markdown_links`. A v1 document with nested `embedded`
+objects from an earlier builder stays valid: a viewer uses `markdown_links` when present, else
+`embedded`.
 
 ## 3.3 `identity`
 
@@ -326,8 +369,11 @@ labeled as such in the site; they are never shown as the authors' links. `claim_
   `{status, matched_title, matched_id, reason}`, attached to the first record with that `id`
   only (a later duplicate has `check` `null`, §2.3); else, with an accepted separate result (§4.9),
   the verdict at the same position, in the same shape; else `null`. No reference lookup happens at build time (§6.3).
-  A references export in any other shape (for example a top-level list, or BibTeX) gives `[]`
-  and a warning.
+  A references export whose top level is a list uses that list (`RD-INDEX-BARE-LIST`), and a
+  mapping without `references` but with exactly one other list-valued key uses that list
+  (`RD-INDEX-KEY`), each with a warning (§2.3). A references export that yields no list (for
+  example BibTeX, which does not parse as YAML) gives `[]` and a warning (`RD-INDEX-UNREADABLE`
+  or `RD-INDEX-NO-LIST`).
 
 ## 3.13 `readme`, `reflection`, `research_agent`
 

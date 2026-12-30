@@ -111,7 +111,7 @@ changes `input_digest` and `run.json.input_provenance`.
 | X8 | `R1.evidence` names a missing file. | `results[0].evidence_asset` `null`; `results[0].evidence` `evidence/metrics.csv` kept; a warning; exit `0`. |
 | X9 | No claims index, no results index, and no `paper.pdf` file (the manifest still declares it). | Exit `0`; `claims`, `results` `[]`; `paper.pdf` `null`; `paper.declared.pdf` `paper.pdf` (still declared in the manifest), with a warning. |
 | X10 | `paper.pdf` not declared; files `paper.pdf` and `main.pdf` both present. | `paper.pdf.path` `paper.pdf` (first probe wins). |
-| X11 | `paper: {pdf: docs/p.pdf}` declared but missing; `paper.pdf` present at root. | `paper.pdf` `null` (declaration wins over probe, §2.6); a warning. |
+| X11 | `paper: {pdf: docs/p.pdf}` declared but missing; `paper.pdf` present at root. Separately, `paper: {pdf: docs/P.pdf}` declared, `docs/p.pdf` present, and `paper.pdf` present at root. | First: `paper.pdf` `null` (declaration wins over probe, §2.6); a warning containing `RD-PATH-UNRESOLVED`. Second: the Reader's repaired view (§2.2): `paper.pdf.path` `docs/p.pdf`, `paper.declared.pdf` `docs/P.pdf`, and a warning containing `RD-PATH-CASE`; the root `paper.pdf` is not used. |
 | X12 | v3; `contributions.yml` present but `paths.contributions` not declared. | `contributions` `[]`; `contribution_diagnostics` `[]`. |
 | X13 | v2 manifest declaring `paths.contributions`. | `contributions` `[]`; one diagnostic, path `paths.contributions`, severity `error`. |
 | X14 | v3; contributions index `contributions: [{id: K1, statement: "A parser.", supporting_claims: [C1]}, 7]`. | `contributions` has `K1` only, with `index` `1`, `link_basis` `declared`; diagnostic `contributions[1]`, `error`; `claims[0].contribution_ids` `[K1]`. |
@@ -239,9 +239,9 @@ transitive Markdown copies. Fixtures are as above.
 | ID | Fixture / action | Expected |
 |----|------------------|----------|
 | X97 | Default fixture built with an output path that is a symbolic link to an empty directory; separately with an output path inside such a link. | Exit `2` both times; nothing is written, through the link or elsewhere. |
-| X98 | `C1` carries `notes: {true: a, "true": b}`. Separately, `manifest.yml` encoded as UTF-16 with a byte-order mark. Separately, a claims index whose record `C1` repeats the key `id`. | First: exit `0`; `claims[0].extra.notes` `{"true": "a"}` and a warning naming the key `true` and the claims index. Second: exit `2`; nothing written. Third: exit `0`; `claims` `[]` and a warning naming the claims index. |
+| X98 | `C1` carries `notes: {true: a, "true": b}`. Separately, `manifest.yml` encoded as UTF-16 with a byte-order mark. Separately, a claims index whose record `C1` repeats the key `id`. | First: exit `0`; `claims[0].extra.notes` `{"true": "a"}` and a warning naming the key `true` and the claims index. Second: exit `2`; nothing written; the message names `manifest.yml` (§2.3: a manifest that is not valid UTF-8 is not read as absent). Third: exit `0`; `claims` `[]` and a warning naming the claims index and containing `RD-INDEX-UNREADABLE`. |
 | X99 | `C1` declares no `stance`. | `claims[0].stance` `null`; no warning about the stance. |
-| X100 | Default fixture plus `README.md` containing `[guide](docs/guide.md)`, `docs/guide.md` containing `![a](../img/a.png)`, and `img/a.png`. | `readme.embedded["docs/guide.md"].url` `assets/docs/guide.md`; that reference's `embedded["../img/a.png"].url` `assets/img/a.png`; both files exist in the output with identical bytes. |
+| X100 | Default fixture plus `README.md` containing `[guide](docs/guide.md)`, `docs/guide.md` containing `![a](../img/a.png)`, and `img/a.png`. | `readme.embedded["docs/guide.md"].url` `assets/docs/guide.md`, and that reference's `embedded` is `null` (one level, §3.1); `markdown_links["assets/docs/guide.md"]["../img/a.png"].url` `assets/img/a.png`; both files exist in the output with identical bytes. |
 | X108 | Default fixture plus `paths: {exhibits: null, figures: 7}` and no `exhibits.yml`. | Exit `0`; `exhibits` `[]` and `figures` `[]` (no probe images exist); exactly one warning, naming `paths.figures`; none naming the exhibits index. |
 | X109 | `C1` carries `validators: [{id: V1, kind: script}, x]` and `validator: {id: V2}`. | `claims[0].validators` holds one entry, with `id` `V1`; a warning names the skipped element; no entry has `id` `V2`. |
 
@@ -268,13 +268,40 @@ transitive Markdown copies. Fixtures are as above.
 | X105 | Default fixture plus `paths.contributions` declaring `K1` ("Title: Fast sort. It is fast."), `K2` ("Speedup: 2x on all inputs."), and `K3` ("We show v1.2 is faster. Details."), each with `provenance: {kind: author-declaration}`. | `#/contributions` shows "Contribution 1: Fast sort", "Contribution 2: Speedup", and "Contribution 3: We show v1.2 is faster". |
 | X106 | S-AI with `judge.json` findings `G1` (`presentation_role: spotlight`), `G2` (`presentation_role: needs_attention`), and `G3` (no role); re-sealed. | `#/evaluation` lists `G2` first; `G1` and `G3` appear together in the last group. |
 
-## 7.9 Scenario counts
+## 7.9 Amendment 3 scenarios
+
+These scenarios cover the Markdown link table, the Reader's repaired view, a manifest that is not
+UTF-8, and I-JSON (issue #99, items E1–E4). Fixtures are as above.
+
+**L1.**
+
+| ID | Fixture / action | Expected |
+|----|------------------|----------|
+| X111 | Default fixture plus a diamond of Markdown files 12 levels deep: `README.md` links `d/a1.md` and `d/b1.md`; for *k* from 1 to 11, `d/ak.md` and `d/bk.md` each link `a(k+1).md` and `b(k+1).md`; `d/a12.md` and `d/b12.md` each contain `![p](../img/p.png)`; `img/p.png` exists. | Exit `0`. `markdown_links` has exactly 25 keys: `assets/README.md` and the URL of each of the 24 files under `d/`. Every Markdown value in any `embedded` map or `markdown_links` row has `embedded` `null`. `markdown_links["assets/d/a12.md"]["../img/p.png"].url` `assets/img/p.png`. Each file is copied once. `data.json` is smaller than 64 KB (§3.1: it grows with the links, not with the 2^12 paths through them). |
+| X112 | Default fixture plus `README.md` containing `[guide](docs/guide.md)` and `docs/guide.md` containing `[back](../README.md)`. | Exit `0`, no crash and no warning about the cycle. `markdown_links` equals the example in §3.1. `readme.embedded["docs/guide.md"].embedded` `null`. `README.md` and `docs/guide.md` are each copied once. |
+| X113 | Default fixture with three defects: `results.yml` holds a bare list of its records; the manifest declares `paths: {claims: claim.yml}`, which does not exist, while `claims.yml` does; `R1` declares `evidence: Evidence/metrics.csv`, while the file is `evidence/metrics.csv`. | Exit `0`. As X1, read from the Reader's repaired view (§2.2): `claims[0].result_ids` `[R1]`; `results[0].evidence` `Evidence/metrics.csv` (the declared string); `results[0].evidence_asset.path` `evidence/metrics.csv` and its `url` `assets/evidence/metrics.csv`. `warnings` has an entry containing each of `RD-INDEX-BARE-LIST` (naming `results.yml`), `RD-INDEX-DECLARED-MISSING` (naming `claim.yml`), and `RD-PATH-CASE`. |
+| X114 | Default fixture plus `paper.references_export: refs.yml`, where `refs.yml` is the top-level list `[{id: r1, raw: x}]`. Separately, `refs.yml` holds BibTeX (`@article{r1, title={X}}`). | First: `references[0].id` `r1`, `references[0].raw` `x`; a warning containing `RD-INDEX-BARE-LIST` names `refs.yml` (§3.12). Second: `references` `[]`; a warning names `refs.yml`. Both exit `0`. |
+| X115 | Default fixture with `manifest.yml` encoded as UTF-16LE without a byte-order mark. Separately, `manifest.yml` is valid UTF-8 but does not parse (`format_version: [`). | First: exit `2`; nothing written; the message names `manifest.yml` (§2.3). Second: exit `0`; the manifest is read as absent (Reader §3.1 case C): `identity.id` `null`, `claims` and `results` read from their default files, and a warning containing `RD-MANIFEST-UNREADABLE`. |
+
+**L2.**
+
+| ID | Fixture / action | Expected |
+|----|------------------|----------|
+| X116 | S-AI with `findings.json` replaced, one at a time, by: (a) `{"findings": [], "findings": [{"id": "F1"}]}` (a repeated member name); (b) `{"findings": [{"id": "F1", "score": NaN}]}`; (c) the same with `Infinity`; (d) the same with `1e400`; (e) `[]` (a top-level array); (f) S-AI's own `findings.json` preceded by a UTF-8 byte-order mark. Each re-sealed so its hash matches. | Exit `2` each time; the message names `findings.json`; nothing written (§2.8, §2.4 item 6). No case is rendered with the first or the last of two duplicate members. |
+
+**L2 +C.**
+
+| ID | Fixture / action | Expected |
+|----|------------------|----------|
+| X117 | X60 with `findings.json` in the outputs directory rewritten so that its top-level object repeats the member `findings`. | Exit `0`; `findings.json` is skipped (§2.7 item 2, §2.8); a warning names `findings.json`; no value from it appears in `data.json`. |
+
+## 7.10 Scenario counts
 
 | Level | Scenarios |
 |-------|-----------|
-| L1 | X1–X41, X97–X100, X108–X109 (47) |
-| L2 | X42–X58, X81–X82, X101, X107 (21) |
-| L2 +C | X59–X65, X103, X110 (9) |
+| L1 | X1–X41, X97–X100, X108–X109, X111–X115 (52) |
+| L2 | X42–X58, X81–X82, X101, X107, X116 (22) |
+| L2 +C | X59–X65, X103, X110, X117 (10) |
 | L2 OPTIONAL §4.8 / §4.9 | X83, X102 / X84 |
 | L3 | X66–X80, X85–X94, X104–X106 (28) |
 | L3 OPTIONAL §4.8 / §4.9 | X95 / X96 |
