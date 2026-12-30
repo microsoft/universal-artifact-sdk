@@ -29,12 +29,15 @@ boundary to v3 while retaining v2 reads. Package versions stay in lockstep.
     Follows Bo's independent build (bastoica).
   - The explorer renders the Artifact Reader's repaired view; each repair is a build warning
     with its `RD-` code (§2.2, §2.3, §2.6, §3.2, §3.12; scenario X11).
-  - A `manifest.yml` that is not valid UTF-8 (for example UTF-16) is a format-gate rejection
-    (exit 2), not an absent manifest (§2.3; scenario X98).
+  - Manifest encoding gate: for direct artifact input, a manifest (including a `manifest.yaml`
+    variant) that is not valid UTF-8, contains a NUL byte, or is detected as UTF-16/UTF-32 by
+    YAML 1.2 §5.2 (with or without a byte-order mark) is a format-gate rejection (exit 2), not
+    an absent manifest. Inside a sealed run's snapshot the Reader's case C applies (read as
+    absent, warning), so the site shows what the judge evaluated (§2.3, §2.4; X98, X115, X118).
   - Every JSON input is parsed as I-JSON (RFC 7493): repeated member names, `NaN`/`Infinity`,
     lone surrogates, a byte-order mark, or a top-level non-object make the file unparsable
     (exit 2 for a sealed run) (new §2.8). Credit: Bo SP-04 (bastoica).
-  - New conformance scenarios X111–X117 (§7.9); scenario counts move to §7.10.
+  - New conformance scenarios X111–X118 (§7.9); scenario counts move to §7.10.
 - The npm package requires Node.js 22 or later (`engines.node` `>=22`); Node.js 20 reached
   end of life in April 2026. CI tests Node.js 22 and 24.
 - Development: vitest and `@vitest/coverage-v8` 5.0.3; Dependabot updates the vitest

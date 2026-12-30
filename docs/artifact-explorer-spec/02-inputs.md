@@ -50,8 +50,9 @@ The explorer applies JR §2.2 rule 1 unchanged: it reads the artifact through th
 [Artifact Reader](../artifact-reader-spec/README.md), reads `evaluable-artifact/v3` and
 `evaluable-artifact/v2` natively, and reads any other or missing `format_version`, and a missing
 or unparsable `manifest.yml`, with the reader's repairs, adding each reader warning as a build
-warning (§3.2). A gate rejection (exit `2`) is a reader rejection (Reader §5), or a
-`manifest.yml` that is not valid UTF-8 (§2.3). Nothing else rejects the artifact.
+warning (§3.2). A gate rejection (exit `2`) is a reader rejection (Reader §5), or, for an
+artifact directory given directly, a manifest (§2.3, including a Reader §3.1 case B variant) that
+fails the encoding gate. Nothing else rejects the artifact.
 
 **The explorer renders the Reader's repaired view.** The rules of §2.3–§2.6 and §3 apply to the
 read model that the Reader returns (Reader §3), not to the raw files. Each repair becomes one
@@ -116,13 +117,28 @@ YAML values are projected into JSON by the rule in §3.1.
 **YAML reading.** Every YAML file is read as UTF-8 (a leading byte-order mark is ignored) under
 the YAML 1.2 core schema, as the SDK bindings read it (SDK §5): `yes`, `no`, `on`, `off`,
 dates, and timestamps are strings, never booleans or date values. A mapping that repeats a key is
-a parse error. A manifest (`manifest.yml`, or the variant that Reader §3.1 case B reads) that
-is **not valid UTF-8** (for example UTF-16, with or without a byte-order mark) is a format-gate
-rejection: exit `2`, nothing written. The explorer does not
-apply Reader §3.1 case C to it, because reading it as absent would drop every declaration
-silently and render a different artifact. A `manifest.yml` that is valid UTF-8 but does not
-parse, or is not a mapping, is read as absent (Reader §3.1 case C, `RD-MANIFEST-UNREADABLE`, a
-build warning). Any other index that is not valid UTF-8 or does not parse is a malformed index
+a parse error.
+
+**Manifest encoding gate.** The manifest is `manifest.yml`, or the variant that Reader §3.1
+case B reads (for example `manifest.yaml`). It **fails the encoding gate** when any of these
+holds:
+
+- its bytes are not valid UTF-8;
+- it contains a NUL byte (`00`);
+- YAML 1.2 §5.2 encoding detection, applied to its first four bytes (a byte-order mark, or the
+  pattern of zero bytes around the first character), identifies UTF-16 or UTF-32.
+
+So UTF-16 without a byte-order mark (`66 00 6F 00` for `fo`), which is valid UTF-8 byte by byte,
+still fails. **Direct artifact input** — the artifact directory of mode A, and of mode C, whose
+artifact is gated as in mode A (§2.7 item 1) — whose manifest fails the encoding gate is a
+format-gate rejection: exit `2`, nothing written. The explorer does not apply Reader §3.1
+case C to it, because reading it as absent would drop every declaration silently and render a
+different artifact. Inside a sealed run (`snapshot/artifact/`, §2.4 item 3) the gate does **not**
+reject: the explorer follows the Reader there (case C, read as absent, `RD-MANIFEST-UNREADABLE`,
+a build warning), so that it renders what the judge evaluated.
+
+A manifest that passes the encoding gate but does not parse, or is not a mapping, is read as
+absent in every mode (Reader §3.1 case C, `RD-MANIFEST-UNREADABLE`, a build warning). Any other index that is not valid UTF-8 or does not parse is a malformed index
 (`RD-INDEX-UNREADABLE`, a build warning, above).
 
 ## 2.4 Run gate (mode B)
@@ -139,7 +155,9 @@ build warning). Any other index that is not valid UTF-8 or does not parse is a m
    `snapshot/`) and `outputs`. A file present in the directory but not listed is never read.
 3. **Artifact-informed scope** (`scope: artifact-informed`): the artifact is
    `snapshot/artifact/`. It passes the format gate (§2.2) like any artifact; a rejection there is
-   a run-gate rejection.
+   a run-gate rejection. The manifest encoding gate of §2.3 does **not** apply here: a snapshot
+   manifest that fails it is read as absent, as the Reader reads it (Reader §3.1 case C), with
+   the warning `RD-MANIFEST-UNREADABLE`, so the site shows the artifact the judge evaluated.
 4. **Paper-only scope** (`scope: paper-only`): there is no artifact. The explorer builds the core
    document from an **empty artifact**: `identity.id` and `identity.title` are `null`,
    `identity.origin`, `format_version`, `sdk_version`, and `producer` are `null`, `identity.extra`
